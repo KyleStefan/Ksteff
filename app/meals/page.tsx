@@ -33,6 +33,7 @@ function MealsContent() {
   const [showRecipes, setShowRecipes] = useState(false);
   const [recipes, setRecipes] = useState<any[]>([]);
   const [isLoadingRecipes, setIsLoadingRecipes] = useState(false);
+  const [mealPhoto, setMealPhoto] = useState<string | null>(null);
 
   const searchParams = useSearchParams();
   const action = searchParams.get('action');
@@ -62,20 +63,36 @@ function MealsContent() {
     }
   };
 
+  const handlePhotoCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setMealPhoto(reader.result as string);
+      setDescription('Photo of meal');
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleAnalyzeMeal = async () => {
-    if (!description.trim()) return;
+    if (!description.trim() && !mealPhoto) return;
 
     setIsAnalyzing(true);
     try {
       const response = await fetch('/api/analyzeMeal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ description, userSettings: settings }),
+        body: JSON.stringify({
+          description: mealPhoto ? 'Photo of meal' : description,
+          image: mealPhoto,
+          userSettings: settings
+        }),
       });
 
       const data = await response.json();
       setAnalyzedMeal({
-        description,
+        description: data.description || description,
         ...data,
       });
     } catch (error) {
@@ -98,6 +115,7 @@ function MealsContent() {
     addMeal(newMeal);
     setDescription('');
     setAnalyzedMeal(null);
+    setMealPhoto(null);
     resetTranscript();
   };
 
@@ -203,32 +221,72 @@ function MealsContent() {
       <Card className="space-y-4 bg-gradient-to-br from-white to-primary-50/30">
         <h2 className="text-lg font-semibold text-neutral-700">Log New Meal</h2>
 
-        <div className="relative">
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Describe your meal... (e.g., grilled chicken breast with broccoli and rice)"
-            className="w-full rounded-xl border-2 border-neutral-200 p-4 pr-12 focus:border-primary-500 focus:outline-none"
-            rows={4}
-          />
+        {/* Camera Button - Primary Action */}
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-primary-300 bg-primary-50/50 p-6 transition-colors hover:border-primary-500 hover:bg-primary-100/50">
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handlePhotoCapture}
+              className="hidden"
+            />
+            <span className="text-4xl">📸</span>
+            <span className="mt-2 text-sm font-medium text-primary-700">
+              Take Photo
+            </span>
+          </label>
+
           {isSupported && (
             <button
               onClick={handleVoiceToggle}
-              className={`absolute right-3 top-3 rounded-full p-2 transition-colors ${
+              className={`flex flex-col items-center justify-center rounded-xl border-2 p-6 transition-colors ${
                 isListening
-                  ? 'bg-red-500 text-white'
-                  : 'bg-neutral-200 text-neutral-600 hover:bg-neutral-300'
+                  ? 'border-red-500 bg-red-50 text-red-700'
+                  : 'border-secondary-300 bg-secondary-50/50 text-secondary-700 hover:border-secondary-500 hover:bg-secondary-100/50'
               }`}
-              title={isListening ? 'Stop recording' : 'Start recording'}
             >
-              {isListening ? '⏹' : '🎤'}
+              <span className="text-4xl">{isListening ? '⏹' : '🎤'}</span>
+              <span className="mt-2 text-sm font-medium">
+                {isListening ? 'Stop' : 'Voice Input'}
+              </span>
             </button>
           )}
         </div>
 
+        {/* Photo Preview */}
+        {mealPhoto && (
+          <div className="relative">
+            <img
+              src={mealPhoto}
+              alt="Meal"
+              className="h-48 w-full rounded-xl object-cover"
+            />
+            <button
+              onClick={() => setMealPhoto(null)}
+              className="absolute right-2 top-2 rounded-full bg-red-500 px-3 py-1 text-sm font-semibold text-white shadow-lg hover:bg-red-600"
+            >
+              ✕ Remove
+            </button>
+          </div>
+        )}
+
+        {/* Text Input - Optional */}
+        {!mealPhoto && (
+          <div className="relative">
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Or describe your meal... (e.g., grilled chicken breast with broccoli and rice)"
+              className="w-full rounded-xl border-2 border-neutral-200 p-4 focus:border-primary-500 focus:outline-none"
+              rows={3}
+            />
+          </div>
+        )}
+
         {isListening && (
           <div className="text-center text-sm text-primary-600">
-            Listening...
+            🎤 Listening...
           </div>
         )}
 
@@ -237,9 +295,9 @@ function MealsContent() {
           size="lg"
           fullWidth
           onClick={handleAnalyzeMeal}
-          disabled={!description.trim() || isAnalyzing}
+          disabled={(!description.trim() && !mealPhoto) || isAnalyzing}
         >
-          {isAnalyzing ? 'Analyzing...' : '🔍 Analyze with AI'}
+          {isAnalyzing ? 'Analyzing Photo...' : mealPhoto ? '🔍 Analyze Photo' : '🔍 Analyze Meal'}
         </Button>
       </Card>
 

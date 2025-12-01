@@ -47,6 +47,8 @@ export default function PantryPage() {
     purchaseDate: getTodayDateString(),
     daysUntilExpiry: 7,
   });
+  const [itemPhoto, setItemPhoto] = useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   const toggleCategory = (category: string) => {
     const newExpanded = new Set(expandedCategories);
@@ -56,6 +58,44 @@ export default function PantryPage() {
       newExpanded.add(category);
     }
     setExpandedCategories(newExpanded);
+  };
+
+  const handlePhotoCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const imageData = reader.result as string;
+      setItemPhoto(imageData);
+
+      // Analyze the photo with AI
+      setIsAnalyzing(true);
+      try {
+        const response = await fetch('/api/analyzePantryItem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: imageData }),
+        });
+
+        const data = await response.json();
+
+        // Auto-fill the form with AI results
+        setFormData({
+          name: data.name || '',
+          category: data.category || 'Other',
+          quantity: data.quantity || '',
+          purchaseDate: getTodayDateString(),
+          daysUntilExpiry: data.daysUntilExpiry || 7,
+        });
+      } catch (error) {
+        console.error('Error analyzing pantry item:', error);
+        alert('Failed to analyze image. Please fill in manually.');
+      } finally {
+        setIsAnalyzing(false);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -79,6 +119,7 @@ export default function PantryPage() {
 
     addItem(newItem);
     setShowAddForm(false);
+    setItemPhoto(null);
     setFormData({
       name: '',
       category: 'Other',
@@ -141,9 +182,62 @@ export default function PantryPage() {
             Add Pantry Item
           </h2>
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Camera Button */}
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-secondary-300 bg-secondary-50/50 p-8 transition-colors hover:border-secondary-500 hover:bg-secondary-100/50">
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoCapture}
+                className="hidden"
+              />
+              <span className="text-5xl">📸</span>
+              <span className="mt-3 text-base font-medium text-secondary-700">
+                {isAnalyzing ? 'Analyzing Photo...' : 'Take Photo to Auto-Fill'}
+              </span>
+              <span className="mt-1 text-xs text-neutral-500">
+                AI will detect item, category & expiry
+              </span>
+            </label>
+
+            {/* Photo Preview */}
+            {itemPhoto && (
+              <div className="relative">
+                <img
+                  src={itemPhoto}
+                  alt="Pantry Item"
+                  className="h-32 w-full rounded-xl object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setItemPhoto(null);
+                    setFormData({
+                      name: '',
+                      category: 'Other',
+                      quantity: '',
+                      purchaseDate: getTodayDateString(),
+                      daysUntilExpiry: 7,
+                    });
+                  }}
+                  className="absolute right-2 top-2 rounded-full bg-red-500 px-2 py-1 text-xs font-semibold text-white shadow-lg hover:bg-red-600"
+                >
+                  ✕ Clear
+                </button>
+              </div>
+            )}
+
+            {isAnalyzing && (
+              <div className="text-center text-sm text-secondary-600">
+                🤖 AI is analyzing your photo...
+              </div>
+            )}
+
+            <div className="h-px bg-neutral-200"></div>
+
             <div>
               <label className="mb-1 block text-sm font-medium text-neutral-700">
-                Item Name
+                Item Name {itemPhoto && <span className="text-xs text-secondary-600">(auto-filled)</span>}
               </label>
               <input
                 type="text"
